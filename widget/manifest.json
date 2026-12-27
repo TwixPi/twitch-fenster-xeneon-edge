@@ -1,0 +1,14 @@
+{
+  "author": "Twix",
+  "id": "de.twixpi.twitchfenster",
+  "name": "Twitch-Fenster",
+  "description": "Zeigt einen Twitch-Livestream auf dem XENEON EDGE. Braucht den mitgelieferten Twitch-Helfer auf dem PC.",
+  "version": "0.1.0",
+  "preview_icon": "resources/icon.svg",
+  "min_app_version": "5.47",
+  "min_framework_version": "1.0.0",
+  "os": [{ "platform": "windows" }],
+  "supported_devices": [{ "type": "dashboard_lcd", "features": ["sensor-screen"] }],
+  "interactive": true,
+  "permissions": [{ "type": "url", "domain": "localhost", "port": 38470 }]
+}

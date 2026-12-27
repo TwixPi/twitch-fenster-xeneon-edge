@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tr('Twitch-Fenster')</title>
+  <link rel="icon" type="image/svg+xml" href="resources/icon.svg" />
+  <meta name="x-icue-property" content="kanal" data-label="tr('Kanal')" data-type="textfield" data-default="''" />
+  <meta name="x-icue-property" content="weitereKanaele" data-label="tr('Weitere Kanaele')" data-type="textfield" data-default="''" />
+  <meta name="x-icue-property" content="qualitaet" data-label="tr('Qualitaet')" data-type="combobox" data-default="'normal'" data-values="[{'key':'sparsam','value':tr('Sparsam')},{'key':'normal','value':tr('Normal')},{'key':'fluessig','value':tr('Fluessig')}]" />
+  <meta name="x-icue-property" content="textColor" data-label="tr('Text')" data-type="color" data-default="'#f3f0fa'" />
+  <meta name="x-icue-property" content="accentColor" data-label="tr('Akzent')" data-type="color" data-default="'#8f5bff'" />
+  <meta name="x-icue-property" content="backgroundColor" data-label="tr('Hintergrund')" data-type="color" data-default="'#121017'" />
+  <script type="application/json" id="x-icue-groups">
+  [
+    { "title": "tr('Stream')", "properties": ["kanal", "weitereKanaele", "qualitaet"] },
+    { "title": "tr('Farben')", "properties": ["textColor", "accentColor", "backgroundColor"] }
+  ]
+  </script>
+</head>
+<body>
+<style>
+  :root { --text:#f3f0fa; --akzent:#8f5bff; --grund:#121017; --knopf:72px; --schrift:26px; --abstand:16px; }
+  * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; user-select:none; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; overflow:hidden; }
+  body { display:flex; background:var(--grund); color:var(--text); font-family:"Segoe UI",system-ui,sans-serif; font-size:var(--schrift); }
+  #bild { position:relative; flex:none; height:100%; aspect-ratio:16/9; background:#000; }
+  video { width:100%; height:100%; object-fit:contain; display:block; }
+  #meldung { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; text-align:center; background:#000; }
+  #meldung b { font-size:1.15em; font-weight:600; } #meldung span { opacity:.75; font-size:.85em; line-height:1.35; max-width:34em; }
+  #kopf { display:flex; flex-direction:column; gap:var(--abstand); min-width:0; }
+  #leiste { flex:1; min-width:0; min-height:0; padding:var(--abstand); display:flex; flex-direction:column; gap:var(--abstand); }
+  #name { font-weight:600; font-size:1.2em; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #knoepfe { display:flex; gap:12px; }
+  button { font:inherit; color:inherit; border:0; border-radius:14px; background:color-mix(in srgb, var(--text) 13%, transparent); min-height:var(--knopf); cursor:pointer; }
+  button:active { background:color-mix(in srgb, var(--text) 28%, transparent); }
+  #knoepfe button { flex:1; max-width:150px; min-width:0; display:grid; place-items:center; }
+  #knoepfe svg { width:34px; height:34px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  #ton.ruf { background:var(--akzent); color:#fff; }
+  #kanaele { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); grid-auto-rows:var(--knopf); gap:12px; overflow:auto; scrollbar-width:none; }
+  #kanaele button { padding:0 14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #kanaele button.an { background:var(--akzent); color:#fff; }
+  /* Flaches Feld 840x344 */
+  @media (min-aspect-ratio: 2/1) and (max-height: 420px) { :root { --knopf:62px; --schrift:20px; --abstand:12px; } #kanaele { grid-template-columns:1fr; } #knoepfe { gap:8px; } #knoepfe svg { width:28px; height:28px; } }
+  /* Hochkant und fast quadratisch: Bild oben, Leiste darunter */
+  @media (max-aspect-ratio: 2/1) { body { flex-direction:column; } #bild { width:100%; height:auto; } #name { flex:1; } #kopf { flex-direction:row; align-items:center; } #knoepfe { flex:none; } #knoepfe button { width:110px; flex:none; } }
+  /* Kleines Hochkantfeld 696x416: Bild etwas schmaler, nur die Knopfzeile */
+  @media (max-aspect-ratio: 2/1) and (max-height: 450px) { :root { --knopf:52px; --schrift:20px; --abstand:8px; } #bild { width:auto; height:calc(100% - 68px); align-self:center; } #kanaele { display:none; } #knoepfe svg { width:26px; height:26px; } }
+</style>
+<div id="bild"><video id="video" autoplay playsinline></video><div id="meldung"><b id="m1">Einen Moment …</b><span id="m2"></span></div></div>
+<div id="leiste">
+  <div id="kopf"></div>
+  <div id="kanaele"></div>
+</div>
+<script>
+// Kein 'use strict': iCUE verlangt die Zuweisung an icueEvents ohne var, das waere dann ein Fehler.
+var HELFER = 'http://localhost:38470/widget';
+var $ = function (id) { return document.getElementById(id); };
+var video = $('video');
+// Kopfzeile: Name und Knoepfe
+
+$('kopf').innerHTML = '<div id="name"></div><div id="knoepfe"><button id="lauf" aria-label="Stopp"></button><button id="ton" aria-label="Ton"></button></div>';
+var ZEICHEN = {
+  stopp: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  start: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+  laut: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/></svg>',
+  stumm: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 10l4 4M21 10l-4 4"/></svg>'
+};
+var id = '', pc = null, beantwortet = false, antwort = '', aktuell = '', wunsch = '', an = true, ton = true, tonGesperrt = false;
+var info = null, fehlversuche = 0, lauf = 0, getrenntSeit = 0, eigenschaftKanal = null, gewaehlteQualitaet = 'normal';
+
+function wert(name) {
+  if (Object.prototype.hasOwnProperty.call(window, name) && window[name] !== undefined && window[name] !== null && !(window[name] instanceof Element)) return window[name];
+  try { return Function('return typeof ' + name + ' !== "undefined" ? ' + name + ' : undefined')(); } catch (e) { return undefined; }
+}
+// Nimmt "name", "@name" oder "https://www.twitch.tv/name?..."
+function login(text) {
+  var t = String(text || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^(www\.|m\.)?twitch\.tv\//, '').replace(/^@/, '').split(/[\/?#\s]/)[0];
+  return /^[a-z0-9_]{2,25}$/.test(t) ? t : '';
+}
+function liste() {
+  var alle = [login(wert('kanal'))].concat(String(wert('weitereKanaele') || '').split(/[,;\n]/).map(login)).filter(Boolean);
+  return alle.filter(function (k, i) { return alle.indexOf(k) === i; });
+}
+function zeichneKanaele() {
+  var k = liste(); $('kanaele').textContent = '';
+  if (k.length > 1) k.forEach(function (n) {
+    var b = document.createElement('button'); b.textContent = n; if (n === aktuell) b.className = 'an';
+    b.onclick = function () { wunsch = n; an = true; aktuell = n; zeichne(); zeichneKanaele(); };
+    $('kanaele').appendChild(b);
+  });
+}
+function zeichne() {
+  $('name').textContent = aktuell || 'Kein Kanal';
+  $('lauf').innerHTML = an ? ZEICHEN.stopp : ZEICHEN.start; $('lauf').setAttribute('aria-label', an ? 'Stopp' : 'Start');
+  $('ton').innerHTML = ton && !tonGesperrt ? ZEICHEN.laut : ZEICHEN.stumm; $('ton').className = tonGesperrt ? 'ruf' : '';
+}
+function melde(titel, text) { $('meldung').hidden = !titel; $('m1').textContent = titel || ''; $('m2').textContent = text || ''; }
+
+function neueSitzung() {
+  if (pc) { pc.onconnectionstatechange = null; pc.close(); pc = null; }
+  video.srcObject = null; beantwortet = false; antwort = ''; getrenntSeit = 0;
+  id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+}
+function spiele() {
+  video.muted = !ton || tonGesperrt;
+  var p = video.play(); if (!p) return;
+  p.catch(function (e) {
+    // Ohne vorherige Beruehrung darf der Browser keinen Ton abspielen: stumm starten, Knopf leuchtet
+    if (e.name === 'NotAllowedError' && !video.muted) { tonGesperrt = true; video.muted = true; video.play().catch(function () {}); zeichne(); }
+  });
+}
+function verbinde(angebot) {
+  beantwortet = true; var meine = pc = new RTCPeerConnection();
+  meine.ontrack = function (e) { if (video.srcObject !== e.streams[0]) { video.srcObject = e.streams[0]; spiele(); } };
+  meine.onconnectionstatechange = function () { var z = meine.connectionState; if (z === 'connected') getrenntSeit = 0; else if (z === 'failed' || z === 'disconnected') getrenntSeit = getrenntSeit || Date.now(); };
+  meine.setRemoteDescription({ type: 'offer', sdp: angebot }).then(function () { return meine.createAnswer(); }).then(function (a) {
+    a.sdp = a.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;stereo=1');
+    // Die Leitung bleibt im selben PC: gleich mit voller Bandbreite starten statt mit 320x180
+    var vp8 = (a.sdp.match(/a=rtpmap:(\d+) VP8\/90000/) || [])[1];
+    if (vp8) a.sdp = a.sdp.replace('a=rtpmap:' + vp8 + ' VP8/90000\r\n', 'a=rtpmap:' + vp8 + ' VP8/90000\r\na=fmtp:' + vp8 + ' x-google-start-bitrate=5000;x-google-min-bitrate=2000\r\n'); return meine.setLocalDescription(a);
+  }).then(function () {
+    return new Promise(function (f) { if (meine.iceGatheringState === 'complete') return f(); meine.onicegatheringstatechange = function () { if (meine.iceGatheringState === 'complete') f(); }; setTimeout(f, 1500); });
+  }).then(function () { if (meine === pc) antwort = meine.localDescription.sdp; }).catch(function () { if (meine === pc) neueSitzung(); });
+}
+function frage(daten) { return fetch(HELFER, { method: 'POST', body: JSON.stringify(daten) }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+
+function runde() {
+  if (!an) { melde('Angehalten', 'Start antippen, um weiterzuschauen.'); return Promise.resolve(); }
+  if (document.hidden) return Promise.resolve();
+  if (!wunsch && !aktuell) { melde('Kein Kanal eingetragen', 'Trag in iCUE bei diesem Widget unter „Kanal“ einen Twitch-Namen ein.'); return Promise.resolve(); }
+  var meineId = id, gesendet = antwort, gewuenscht = wunsch;
+  return frage({ id: id, kanal: wunsch || undefined, qualitaet: gewaehlteQualitaet, antwort: antwort || undefined }).then(function (a) {
+    fehlversuche = 0; if (meineId !== id) return;
+    if (gesendet) antwort = '';
+    if (gewuenscht === wunsch) wunsch = '';
+    if (!a.kanal && aktuell) wunsch = aktuell;            // Helfer wurde neu gestartet
+    if (a.kanal && !wunsch && a.kanal !== aktuell) { aktuell = a.kanal; zeichne(); zeichneKanaele(); }
+    if (beantwortet && a.lauf !== lauf) { neueSitzung(); return; }   // Player wurde neu gestartet
+    lauf = a.lauf; info = a.info;
+    if (a.angebot && !beantwortet) verbinde(a.angebot);
+    if (getrenntSeit && Date.now() - getrenntSeit > 4000) neueSitzung();
+    var bildDa = pc && pc.connectionState === 'connected' && video.videoWidth > 0;
+    if (a.lage === 'anmelden') melde('Anmeldung offen', 'Melde dich im Edge-Fenster bei Twitch an und schließe es danach.');
+    else if (a.fehler) melde('Das hat nicht geklappt', a.fehler);
+    else if (a.lage === 'offline') melde(aktuell + ' ist offline', 'Sobald der Stream startet, geht es hier los.');
+    else if (bildDa) melde('');
+    else melde('Stream wird geladen …', '');
+  }).catch(function () {
+    if (++fehlversuche < 3) return;
+    if (pc) neueSitzung();
+    melde('Der Twitch-Helfer läuft nicht', 'Starte auf dem PC „1 Einrichten“ aus dem Twitch-Fenster-Ordner.');
+  });
+}
+function schleife() { runde().then(function () { setTimeout(schleife, beantwortet && !antwort ? 1500 : 500); }); }
+
+$('lauf').onclick = function () {
+  an = !an;
+  if (!an) { frage({ id: id, ende: true }).catch(function () {}); neueSitzung(); } else { wunsch = wunsch || aktuell; }
+  zeichne(); runde();
+};
+$('ton').onclick = function () { if (tonGesperrt) { tonGesperrt = false; ton = true; } else ton = !ton; spiele(); zeichne(); };
+// Antippen des Bildes landet beim echten Twitch-Player (z. B. "Anschauen" bei Kanaelen mit Hinweis)
+video.onclick = function (e) {
+  if (!an || !video.videoWidth) return;
+  var r = video.getBoundingClientRect(), s = Math.min(r.width / video.videoWidth, r.height / video.videoHeight), b = video.videoWidth * s, h = video.videoHeight * s;
+  var x = (e.clientX - r.left - (r.width - b) / 2) / b, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  if (x >= 0 && x <= 1 && y >= 0 && y <= 1) frage({ id: id, tipp: { x: x, y: y } }).catch(function () {});
+};
+document.addEventListener('visibilitychange', function () { if (document.hidden) { frage({ id: id, ende: true }).catch(function () {}); neueSitzung(); } });
+
+function uebernehmen() {
+  var s = document.documentElement.style;
+  [['textColor', '--text'], ['accentColor', '--akzent'], ['backgroundColor', '--grund']].forEach(function (p) { var v = wert(p[0]); if (v) s.setProperty(p[1], v); });
+  var q = wert('qualitaet'); if (typeof q === 'string' && q) gewaehlteQualitaet = q;
+  var k = login(wert('kanal'));
+  if (k !== eigenschaftKanal) { eigenschaftKanal = k; if (k) { wunsch = k; aktuell = k; } }
+  zeichne(); zeichneKanaele();
+}
+icueEvents = { "onDataUpdated": uebernehmen, "onICUEInitialized": uebernehmen };
+neueSitzung(); uebernehmen(); schleife();
+</script>
+</body>
+</html>

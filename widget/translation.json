@@ -1,0 +1,4 @@
+{
+  "en": { "translation": { "Twitch-Fenster": "Twitch-Fenster", "Kanal": "Channel", "Weitere Kanaele": "More channels (comma separated)", "Qualitaet": "Quality", "Sparsam": "Low (480p)", "Normal": "Normal (720p)", "Fluessig": "Smooth (720p, 60 fps)", "Stream": "Stream", "Farben": "Colors", "Text": "Text", "Akzent": "Accent", "Hintergrund": "Background" } },
+  "de": { "translation": { "Twitch-Fenster": "Twitch-Fenster", "Kanal": "Kanal", "Weitere Kanaele": "Weitere Kanäle (mit Komma)", "Qualitaet": "Qualität", "Sparsam": "Sparsam (480p)", "Normal": "Normal (720p)", "Fluessig": "Flüssig (720p, 60 Bilder)", "Stream": "Stream", "Farben": "Farben", "Text": "Text", "Akzent": "Akzent", "Hintergrund": "Hintergrund" } }
+}

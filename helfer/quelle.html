@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Twitch-Quelle</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:1280px;height:720px;isolation:isolate}</style></head>
+<body><div id="p"></div>
+<script src="https://player.twitch.tv/js/embed/v1.js"></script>
+<script>
+// Spielt den offiziellen Twitch-Player ab und reicht Bild und Ton per WebRTC (VP8) ans Widget weiter.
+// Am Player wird nichts veraendert: Werbung, Hinweise und Sperren kommen genau so an, wie Twitch sie zeigt.
+'use strict';
+const VORGABE = { sparsam: { h: 480, fps: 30, rate: 3e6 }, normal: { h: 720, fps: 30, rate: 7e6 }, fluessig: { h: 720, fps: 60, rate: 10e6 } };
+let player = null, strom = null, kanal = '', qualitaet = '', lage = 'laedt', fehler = '', letzterKontakt = Date.now();
+const leitungen = new Map();   // Sitzung -> { pc, angebot, beantwortet }
+
+function setzeKanal(neu) {
+  if (neu === kanal) return;
+  kanal = neu; lage = 'laedt';
+  if (player) { player.setChannel(neu); return; }
+  player = new Twitch.Player('p', { channel: neu, width: 1280, height: 720, parent: ['localhost'], autoplay: true, muted: false });
+  const an = (name, wert) => player.addEventListener(Twitch.Player[name], () => { lage = wert; });
+  an('PLAYING', 'laeuft'); an('OFFLINE', 'offline'); an('ONLINE', 'laedt'); an('PLAYBACK_BLOCKED', 'blockiert'); an('PAUSE', 'pause');
+  // Nach der Hinweisseite "Anschauen" bleibt der Player sonst stumm; Ton aus und an regelt das Widget
+  player.addEventListener(Twitch.Player.PLAYING, () => { if (player.getMuted()) player.setMuted(false); });
+}
+
+function setzeQualitaet() {
+  const v = VORGABE[qualitaet] || VORGABE.normal;
+  if (strom) strom.getVideoTracks()[0].applyConstraints({ frameRate: v.fps, width: Math.round(v.h * 16 / 9), height: v.h }).catch(() => {});
+  leitungen.forEach(l => begrenze(l.pc));
+}
+// Die Aufloesung waehlt der Player selbst: setQuality mitten in einer Werbung laesst sie haengen (gemessen 27.12.2026)
+function begrenze(pc) {
+  const v = VORGABE[qualitaet] || VORGABE.normal;
+  pc.getSenders().forEach(s => {
+    if (!s.track || s.track.kind !== 'video') return;
+    const p = s.getParameters(); if (!p.encodings || !p.encodings.length) return;
+    p.encodings[0].maxBitrate = v.rate; p.encodings[0].maxFramerate = v.fps; p.degradationPreference = 'maintain-resolution'; s.setParameters(p).catch(() => {});
+  });
+}
+
+async function aufnehmen() {
+  const v = VORGABE[qualitaet] || VORGABE.normal;
+  strom = await navigator.mediaDevices.getDisplayMedia({
+    preferCurrentTab: true, video: { frameRate: v.fps, width: Math.round(v.h * 16 / 9), height: v.h, cursor: 'never' },
+    audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }
+  });
+  const bild = strom.getVideoTracks()[0]; bild.contentHint = 'motion';
+  if (window.CropTarget) await bild.cropTo(await CropTarget.fromElement(document.getElementById('p')));
+}
+
+// Kurze Diagnose, steht in der Antwort an das Widget unter "info"
+let messer = null;
+function info() {
+  if (strom && !messer && strom.getAudioTracks()[0]) { const c = new AudioContext(); messer = c.createAnalyser(); c.createMediaStreamSource(new MediaStream(strom.getAudioTracks())).connect(messer); }
+  let pegel = 0; if (messer) { const d = new Float32Array(messer.fftSize); messer.getFloatTimeDomainData(d); for (const w of d) pegel = Math.max(pegel, Math.abs(w)); }
+  const b = strom && strom.getVideoTracks()[0].getSettings();
+  return { pegel: +pegel.toFixed(3), aufnahme: b ? b.width + 'x' + b.height + '@' + b.frameRate : '', stumm: player ? player.getMuted() : null, stufe: player ? player.getQuality() : '' };
+}
+
+async function neueLeitung(id) {
+  const pc = new RTCPeerConnection(), l = { pc, angebot: '', beantwortet: false };
+  leitungen.set(id, l);
+  strom.getTracks().forEach(t => pc.addTrack(t, strom));
+  const codecs = RTCRtpSender.getCapabilities('video').codecs.filter(c => /VP8|rtx/i.test(c.mimeType));
+  pc.getTransceivers().forEach(t => { if (t.sender.track.kind === 'video') t.setCodecPreferences(codecs); });
+  const angebot = await pc.createOffer();
+  angebot.sdp = angebot.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=160000');
+  await pc.setLocalDescription(angebot);
+  await new Promise(fertig => { if (pc.iceGatheringState === 'complete') return fertig(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && fertig(); setTimeout(fertig, 1500); });
+  l.angebot = pc.localDescription.sdp;
+}
+
+async function runde() {
+  const angebote = {}; leitungen.forEach((l, id) => { if (l.angebot && !l.beantwortet) angebote[id] = l.angebot; });
+  const a = await (await fetch('/quelle-stand', { method: 'POST', body: JSON.stringify({ lage, fehler, kanal, angebote, info: info() }) })).json();
+  letzterKontakt = Date.now();
+  if (a.qualitaet !== qualitaet) { qualitaet = a.qualitaet; setzeQualitaet(); }
+  if (!strom) { try { await aufnehmen(); fehler = ''; } catch (e) { fehler = 'Aufnahme: ' + e.name; return; } }
+  if (a.kanal) setzeKanal(a.kanal);
+  const da = new Set(a.sitzungen.map(s => s.id));
+  leitungen.forEach((l, id) => { if (!da.has(id)) { l.pc.close(); leitungen.delete(id); } });
+  for (const s of a.sitzungen) {
+    const l = leitungen.get(s.id);
+    if (!l) await neueLeitung(s.id);
+    else if (s.antwort && !l.beantwortet) { l.beantwortet = true; await l.pc.setRemoteDescription({ type: 'answer', sdp: s.antwort }); begrenze(l.pc); }
+  }
+}
+(async () => {
+  for (;;) {
+    try { await runde(); } catch (e) { if (Date.now() - letzterKontakt > 20000) { document.body.textContent = ''; window.close(); return; } }
+    await new Promise(r => setTimeout(r, 400));
+  }
+})();
+</script></body></html>

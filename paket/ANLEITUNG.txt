@@ -1,0 +1,27 @@
+﻿TWITCH-FENSTER FÜRS XENEON EDGE (Testversion 0.1.0)
+
+Warum gibt es Fehler 4000?
+  Der Browser in iCUE kann das Videoformat H.264 nicht abspielen, Twitch sendet aber fast alles so.
+  Ein kleiner Helfer auf deinem PC spielt darum den normalen Twitch-Player unsichtbar in Edge ab
+  und reicht Bild und Ton ans Widget weiter.
+
+Einrichten
+  1. ZIP ganz entpacken.
+  2. "1 Einrichten" doppelklicken. Der Helfer startet ab dann mit Windows.
+     Warnt Windows, steht der komplette Quelltext lesbar im Ordner "helfer".
+  3. In iCUE beim Xeneon Edge über das Plus bei den Widgets die Datei "Twitch-Fenster.icuewidget" auswählen.
+  4. Im Widget unter "Kanal" den Twitch-Namen eintragen. Unter "Weitere Kanäle" gehen mehrere, mit Komma getrennt.
+
+Bedienen
+  Quadrat = anhalten, Lautsprecher = Ton. Leuchtet der Lautsprecher, einmal antippen, dann kommt der Ton.
+  Antippen im Bild geht an den Twitch-Player, zum Beispiel auf "Anschauen" bei Kanälen mit Hinweis.
+
+Werbung und Abos
+  Werbung läuft ganz normal, wie auf twitch.tv. Der Player wird nicht verändert.
+  Wer einen Sub hat, kann sich mit "2 Bei Twitch anmelden" anmelden (Fenster danach schließen).
+  Die Anmeldung passiert direkt bei Twitch und bleibt nur auf deinem PC.
+
+Gut zu wissen
+  Ist das Widget nicht zu sehen, beendet der Helfer den Player nach wenigen Sekunden.
+  Mehrere Twitch-Fenster zeigen immer denselben Kanal.
+  Weg damit: "Entfernen" doppelklicken, dann das Widget in iCUE löschen.
